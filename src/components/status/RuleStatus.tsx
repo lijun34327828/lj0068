@@ -1,27 +1,41 @@
 import { useGameStore } from '@/store/gameStore';
 import { getLevel } from '@/data/levels';
-import type { RuleResult } from '@/types';
+import type { RuleResult, FailedRuleKey } from '@/types';
 import { CheckCircle2, XCircle, AlertTriangle, ShieldCheck, Users, Gem, Trophy } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 
 interface RuleCardProps {
+  id?: string;
   icon: React.ReactNode;
   title: string;
   result: RuleResult | null;
   accentColor: string;
+  highlight?: boolean;
   children?: React.ReactNode;
 }
 
-function RuleCard({ icon, title, result, accentColor, children }: RuleCardProps) {
+function RuleCard({ id, icon, title, result, accentColor, highlight, children }: RuleCardProps) {
   const passed = result?.passed ?? null;
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (highlight && cardRef.current) {
+      cardRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [highlight]);
 
   return (
     <div
+      ref={cardRef}
+      id={id}
       className={`
         relative rounded-2xl p-4 border transition-all duration-500 overflow-hidden
         ${passed === null
           ? 'bg-[#F5F1E8]/3 border-[#F5F1E8]/10'
           : passed
           ? 'bg-gradient-to-br from-[#8BB8A0]/10 to-transparent border-[#8BB8A0]/40'
+          : highlight
+          ? 'bg-gradient-to-br from-[#C25B3E]/20 to-transparent border-[#C25B3E]/60 animate-[highlightPulse_1s_ease-in-out_infinite]'
           : 'bg-gradient-to-br from-[#C25B3E]/10 to-transparent border-[#C25B3E]/40 animate-[shake_0.4s_ease-in-out]'
         }
       `}
@@ -107,12 +121,20 @@ function RuleCard({ icon, title, result, accentColor, children }: RuleCardProps)
 }
 
 export default function RuleStatus() {
-  const { validationResult, levelId, placedExhibits } = useGameStore();
+  const { validationResult, levelId, placedExhibits, highlightFailedRules } = useGameStore();
   const level = levelId ? getLevel(levelId) : null;
+  const exhibitCountRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (highlightFailedRules.includes('exhibitCount') && exhibitCountRef.current) {
+      exhibitCountRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [highlightFailedRules]);
 
   if (!level) return null;
 
   const exhibitCountOk = placedExhibits.length >= level.requiredExhibitCount;
+  const highlightExhibitCount = highlightFailedRules.includes('exhibitCount');
 
   return (
     <div className="space-y-4">
@@ -142,10 +164,14 @@ export default function RuleStatus() {
       </div>
 
       <div
+        ref={exhibitCountRef}
+        id="rule-exhibitCount"
         className={`
           p-3 rounded-xl border text-center transition-all duration-300
           ${exhibitCountOk
             ? 'bg-[#8BB8A0]/10 border-[#8BB8A0]/30'
+            : highlightExhibitCount
+            ? 'bg-[#C25B3E]/20 border-[#C25B3E]/60 animate-[highlightPulse_1s_ease-in-out_infinite]'
             : 'bg-[#F5F1E8]/3 border-[#F5F1E8]/10'
           }
         `}
@@ -179,10 +205,12 @@ export default function RuleStatus() {
       </div>
 
       <RuleCard
+        id="rule-lightAdaptation"
         icon={<ShieldCheck className="w-5 h-5" />}
         title="光线适配"
         result={validationResult?.lightAdaptation ?? null}
         accentColor="#D4A853"
+        highlight={highlightFailedRules.includes('lightAdaptation')}
       >
         <div className="grid grid-cols-3 gap-1.5 text-[10px]">
           <div className="p-1.5 rounded-lg bg-yellow-500/10 text-center border border-yellow-500/20">
@@ -201,10 +229,12 @@ export default function RuleStatus() {
       </RuleCard>
 
       <RuleCard
+        id="rule-pathWidth"
         icon={<Users className="w-5 h-5" />}
         title="通行宽度"
         result={validationResult?.pathWidth ?? null}
         accentColor="#8BB8A0"
+        highlight={highlightFailedRules.includes('pathWidth')}
       >
         <div className="flex items-center justify-between p-2.5 rounded-xl bg-black/20">
           <div className="flex items-center gap-2">
@@ -225,10 +255,12 @@ export default function RuleStatus() {
       </RuleCard>
 
       <RuleCard
+        id="rule-valueZoning"
         icon={<Gem className="w-5 h-5" />}
         title="价值分区"
         result={validationResult?.valueZoning ?? null}
         accentColor="#C25B3E"
+        highlight={highlightFailedRules.includes('valueZoning')}
       >
         <div className="grid grid-cols-3 gap-1.5 text-[10px]">
           <div className="p-1.5 rounded-lg bg-[#C25B3E]/10 text-center border border-[#C25B3E]/25">

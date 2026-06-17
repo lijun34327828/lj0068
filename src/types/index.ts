@@ -70,6 +70,8 @@ export interface PathPoint {
   y: number;
 }
 
+export type FailedRuleKey = 'lightAdaptation' | 'pathWidth' | 'valueZoning' | 'exhibitCount';
+
 export interface GameState {
   levelId: LevelId | null;
   grid: GridCell[][];
@@ -81,4 +83,6 @@ export interface GameState {
   visitorProgress: number;
   history: PlacedExhibit[][];
   showSuccessModal: boolean;
+  showFailureModal: boolean;
+  highlightFailedRules: FailedRuleKey[];
 }

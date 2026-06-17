@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { GameState, PlacedExhibit, LevelId, ValidationResult, PathPoint, GridCell } from '@/types';
+import type { GameState, PlacedExhibit, LevelId, ValidationResult, PathPoint, GridCell, FailedRuleKey } from '@/types';
 import { getLevel } from '@/data/levels';
 import { validateAllRules, findPath, computeExhibitCoverage } from '@/utils/ruleEngine';
 
@@ -15,6 +15,8 @@ interface GameStore extends GameState {
   setVisitorProgress: (progress: number) => void;
   selectExhibit: (id: string | null) => void;
   closeSuccessModal: () => void;
+  closeFailureModal: () => void;
+  clearHighlightFailedRules: () => void;
   getExhibitEffectiveSize: (exhibitId: string) => { width: number; height: number };
   canPlaceExhibit: (exhibitId: string, gridX: number, gridY: number, rotation: number) => boolean;
 }
@@ -30,6 +32,8 @@ const initialState: GameState = {
   visitorProgress: 0,
   history: [],
   showSuccessModal: false,
+  showFailureModal: false,
+  highlightFailedRules: [],
 };
 
 function cloneGrid(grid: GridCell[][]): GridCell[][] {
@@ -52,6 +56,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       visitorProgress: 0,
       history: [],
       showSuccessModal: false,
+      showFailureModal: false,
+      highlightFailedRules: [],
     });
   },
 
@@ -172,6 +178,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       visitorPath,
       visitorProgress: 0,
       showSuccessModal: false,
+      showFailureModal: false,
+      highlightFailedRules: [],
     });
     return true;
   },
@@ -218,6 +226,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       validationResult,
       visitorPath,
       visitorProgress: 0,
+      showSuccessModal: false,
+      showFailureModal: false,
+      highlightFailedRules: [],
     });
   },
 
@@ -259,6 +270,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       visitorPath: [],
       visitorProgress: 0,
       showSuccessModal: false,
+      showFailureModal: false,
+      highlightFailedRules: [],
     });
   },
 
@@ -303,6 +316,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       validationResult,
       visitorPath,
       visitorProgress: 0,
+      showSuccessModal: false,
+      showFailureModal: false,
+      highlightFailedRules: [],
     });
   },
 
@@ -312,10 +328,28 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!level) return;
 
     const result = validateAllRules(state.grid, state.placedExhibits, level);
+    const exhibitCountOk = state.placedExhibits.length >= level.requiredExhibitCount;
+
+    const failedRules: FailedRuleKey[] = [];
+    if (!result.lightAdaptation.passed) failedRules.push('lightAdaptation');
+    if (!result.pathWidth.passed) failedRules.push('pathWidth');
+    if (!result.valueZoning.passed) failedRules.push('valueZoning');
+    if (!exhibitCountOk) failedRules.push('exhibitCount');
+
     set({
       validationResult: result,
       showSuccessModal: result.overallPassed,
+      showFailureModal: !result.overallPassed,
+      highlightFailedRules: failedRules,
     });
+  },
+
+  closeFailureModal: () => {
+    set({ showFailureModal: false });
+  },
+
+  clearHighlightFailedRules: () => {
+    set({ highlightFailedRules: [] });
   },
 
   togglePathPreview: () => {

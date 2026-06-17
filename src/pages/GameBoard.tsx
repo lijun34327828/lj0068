@@ -9,6 +9,7 @@ import RuleStatus from '@/components/status/RuleStatus';
 import ControlPanel from '@/components/control/ControlPanel';
 import StatsPanel from '@/components/stats/StatsPanel';
 import SuccessModal from '@/components/SuccessModal';
+import FailureModal from '@/components/FailureModal';
 import { Info, LayoutGrid, Clock } from 'lucide-react';
 
 export default function GameBoard() {
@@ -112,6 +113,7 @@ export default function GameBoard() {
       </div>
 
       <SuccessModal />
+      <FailureModal />
     </div>
   );
 }
