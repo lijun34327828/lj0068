@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { GameState, PlacedExhibit, LevelId, ValidationResult, PathPoint, GridCell, FailedRuleKey } from '@/types';
+import type { GameState, PlacedExhibit, LevelId, ValidationResult, PathPoint, GridCell, FailureDetail, FailedRuleKey } from '@/types';
 import { getLevel } from '@/data/levels';
 import { validateAllRules, findPath, computeExhibitCoverage } from '@/utils/ruleEngine';
 
@@ -16,7 +16,7 @@ interface GameStore extends GameState {
   selectExhibit: (id: string | null) => void;
   closeSuccessModal: () => void;
   closeFailureModal: () => void;
-  clearHighlightFailedRules: () => void;
+  clearHighlight: () => void;
   getExhibitEffectiveSize: (exhibitId: string) => { width: number; height: number };
   canPlaceExhibit: (exhibitId: string, gridX: number, gridY: number, rotation: number) => boolean;
 }
@@ -33,7 +33,8 @@ const initialState: GameState = {
   history: [],
   showSuccessModal: false,
   showFailureModal: false,
-  highlightFailedRules: [],
+  failureDetails: [],
+  highlightRules: [],
 };
 
 function cloneGrid(grid: GridCell[][]): GridCell[][] {
@@ -57,7 +58,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       history: [],
       showSuccessModal: false,
       showFailureModal: false,
-      highlightFailedRules: [],
+      failureDetails: [],
+      highlightRules: [],
     });
   },
 
@@ -179,7 +181,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       visitorProgress: 0,
       showSuccessModal: false,
       showFailureModal: false,
-      highlightFailedRules: [],
+      highlightRules: [],
     });
     return true;
   },
@@ -226,9 +228,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       validationResult,
       visitorPath,
       visitorProgress: 0,
-      showSuccessModal: false,
-      showFailureModal: false,
-      highlightFailedRules: [],
     });
   },
 
@@ -270,8 +269,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       visitorPath: [],
       visitorProgress: 0,
       showSuccessModal: false,
-      showFailureModal: false,
-      highlightFailedRules: [],
     });
   },
 
@@ -316,9 +313,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       validationResult,
       visitorPath,
       visitorProgress: 0,
-      showSuccessModal: false,
-      showFailureModal: false,
-      highlightFailedRules: [],
     });
   },
 
@@ -329,27 +323,58 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     const result = validateAllRules(state.grid, state.placedExhibits, level);
     const exhibitCountOk = state.placedExhibits.length >= level.requiredExhibitCount;
+    const overallPassed = result.overallPassed && exhibitCountOk;
 
-    const failedRules: FailedRuleKey[] = [];
-    if (!result.lightAdaptation.passed) failedRules.push('lightAdaptation');
-    if (!result.pathWidth.passed) failedRules.push('pathWidth');
-    if (!result.valueZoning.passed) failedRules.push('valueZoning');
-    if (!exhibitCountOk) failedRules.push('exhibitCount');
+    const failureDetails: FailureDetail[] = [];
+    const highlightRules: FailedRuleKey[] = [];
+
+    if (!exhibitCountOk) {
+      failureDetails.push({
+        key: 'exhibitCount',
+        title: '展品数量',
+        message: `当前陈列 ${state.placedExhibits.length}/${level.requiredExhibitCount} 件展品`,
+        details: [`还需至少 ${level.requiredExhibitCount - state.placedExhibits.length} 件展品才能达到陈列数量要求`],
+      });
+      highlightRules.push('exhibitCount');
+    }
+
+    if (!result.lightAdaptation.passed) {
+      failureDetails.push({
+        key: 'lightAdaptation',
+        title: '光线适配',
+        message: result.lightAdaptation.message,
+        details: result.lightAdaptation.details,
+      });
+      highlightRules.push('lightAdaptation');
+    }
+
+    if (!result.pathWidth.passed) {
+      failureDetails.push({
+        key: 'pathWidth',
+        title: '通行宽度',
+        message: result.pathWidth.message,
+        details: result.pathWidth.details,
+      });
+      highlightRules.push('pathWidth');
+    }
+
+    if (!result.valueZoning.passed) {
+      failureDetails.push({
+        key: 'valueZoning',
+        title: '价值分区',
+        message: result.valueZoning.message,
+        details: result.valueZoning.details,
+      });
+      highlightRules.push('valueZoning');
+    }
 
     set({
       validationResult: result,
-      showSuccessModal: result.overallPassed,
-      showFailureModal: !result.overallPassed,
-      highlightFailedRules: failedRules,
+      showSuccessModal: overallPassed,
+      showFailureModal: !overallPassed,
+      failureDetails,
+      highlightRules,
     });
-  },
-
-  closeFailureModal: () => {
-    set({ showFailureModal: false });
-  },
-
-  clearHighlightFailedRules: () => {
-    set({ highlightFailedRules: [] });
   },
 
   togglePathPreview: () => {
@@ -375,5 +400,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   closeSuccessModal: () => {
     set({ showSuccessModal: false });
+  },
+
+  closeFailureModal: () => {
+    set({ showFailureModal: false });
+  },
+
+  clearHighlight: () => {
+    set({ highlightRules: [] });
   },
 }));
