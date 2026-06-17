@@ -1,7 +1,9 @@
+import { useMemo } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { getLevel } from '@/data/levels';
+import { analyzeExhibitPlacements } from '@/utils/ruleEngine';
 import type { Exhibit, LightRequirement } from '@/types';
-import { Package, Lightbulb, Star, MapPin } from 'lucide-react';
+import { Package, Lightbulb, Star, MapPin, AlertTriangle } from 'lucide-react';
 
 const LIGHT_INFO: Record<LightRequirement, { label: string; icon: string; color: string }> = {
   bright: { label: '强光', icon: '☀️', color: 'text-yellow-400' },
@@ -19,7 +21,12 @@ export default function ExhibitLibrary() {
   const { levelId, placedExhibits, selectedExhibitId, selectExhibit } = useGameStore();
   const level = levelId ? getLevel(levelId) : null;
 
-  if (!level) return null;
+  const solvabilityReport = useMemo(() => {
+    if (!level) return null;
+    return analyzeExhibitPlacements(level, placedExhibits);
+  }, [level, placedExhibits]);
+
+  if (!level || !solvabilityReport) return null;
 
   const placedIds = new Set(placedExhibits.map(p => p.exhibitId));
   const usedCount = placedExhibits.length;
@@ -98,22 +105,28 @@ export default function ExhibitLibrary() {
                   const isPlaced = placedIds.has(exhibit.id);
                   const isSelected = selectedExhibitId === exhibit.id;
                   const lightInfo = LIGHT_INFO[exhibit.lightReq];
+                  const exhibitAnalysis = solvabilityReport.exhibits[exhibit.id];
+                  const hasNoValidPlacement = !isPlaced && exhibitAnalysis && !exhibitAnalysis.hasValidPlacement;
+                  const canDrag = !isPlaced && !hasNoValidPlacement;
 
                   return (
                     <div
                       key={exhibit.id}
-                      draggable={!isPlaced}
-                      onDragStart={e => handleDragStart(e, exhibit)}
+                      draggable={canDrag}
+                      onDragStart={e => canDrag && handleDragStart(e, exhibit)}
                       onClick={() => selectExhibit(isSelected ? null : exhibit.id)}
                       className={`
-                        relative rounded-xl border p-3 transition-all duration-300 cursor-pointer
+                        relative rounded-xl border p-3 transition-all duration-300
                         ${isPlaced
                           ? 'bg-[#F5F1E8]/3 border-[#D4A853]/30 opacity-60'
+                          : hasNoValidPlacement
+                          ? 'bg-[#C25B3E]/10 border-[#C25B3E]/40 opacity-70 cursor-not-allowed'
                           : isSelected
-                          ? 'bg-[#D4A853]/15 border-[#D4A853] shadow-lg shadow-[#D4A853]/15 scale-[1.02]'
-                          : 'bg-[#F5F1E8]/5 border-[#F5F1E8]/10 hover:bg-[#D4A853]/8 hover:border-[#D4A853]/40 hover:-translate-y-0.5 hover:shadow-lg'
+                          ? 'bg-[#D4A853]/15 border-[#D4A853] shadow-lg shadow-[#D4A853]/15 scale-[1.02] cursor-pointer'
+                          : 'bg-[#F5F1E8]/5 border-[#F5F1E8]/10 hover:bg-[#D4A853]/8 hover:border-[#D4A853]/40 hover:-translate-y-0.5 hover:shadow-lg cursor-pointer'
                         }
                       `}
+                      title={hasNoValidPlacement ? '当前展厅无满足光线与分区要求的可用位置' : undefined}
                     >
                       <div className="flex items-start gap-3">
                         <div
@@ -137,11 +150,25 @@ export default function ExhibitLibrary() {
                             <h3 className="text-sm font-bold text-[#F5F1E8] truncate leading-tight" style={{ fontFamily: 'Cormorant Garamond, serif' }}>
                               {exhibit.name}
                             </h3>
-                            {isPlaced && (
-                              <span className="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold tracking-wider bg-[#8BB8A0]/20 text-[#8BB8A0] border border-[#8BB8A0]/30">
-                                ✓ 已陈列
-                              </span>
-                            )}
+                            <div className="flex items-center gap-1">
+                              {hasNoValidPlacement && (
+                                <div className="relative group">
+                                  <AlertTriangle className="w-4 h-4 text-[#C25B3E] animate-pulse" />
+                                  <div className="absolute right-0 bottom-full mb-2 hidden group-hover:block z-50 pointer-events-none">
+                                    <div className="bg-[#1A3A3A] border border-[#C25B3E]/40 rounded-lg p-2 text-[10px] text-[#F5F1E8] whitespace-nowrap shadow-xl">
+                                      <div className="font-bold text-[#C25B3E] mb-1">⚠ 无法放置</div>
+                                      <div className="text-[#F5F1E8]/70">当前展厅无满足光线与分区要求的可用位置
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+                              {isPlaced && (
+                                <span className="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold tracking-wider bg-[#8BB8A0]/20 text-[#8BB8A0] border border-[#8BB8A0]/30">
+                                  ✓ 已陈列
+                                </span>
+                              )}
+                            </div>
                           </div>
 
                           <div className="flex flex-wrap gap-1.5 mb-2">

@@ -73,14 +73,14 @@ const exhibits_3828: Exhibit[] = [
 ];
 
 const lightMap9828 = [
-  'BMMMMDDDD',
+  'BMMMMDMMD',
   'BMMMMDDDD',
   'BBMMMDDDD',
-  'BBMMMMDDD',
+  'BBMMMMDMD',
   'BBBMMMDDD',
-  'BBMMMMDDD',
-  'BBMMMMDDD',
-  'BBMMMDDDD',
+  'BBMMMMDMD',
+  'BBMMMMDDDD',
+  'BBMMMDMDD',
 ];
 
 const zoneMap9828 = [
@@ -95,11 +95,11 @@ const zoneMap9828 = [
 ];
 
 const lightMap3828 = [
-  'BMMDDD',
+  'BMMDMD',
   'BMMDDD',
   'BBMMDD',
   'BBMMDD',
-  'BMMDDD',
+  'BMMDMD',
   'BMMDDD',
 ];
 

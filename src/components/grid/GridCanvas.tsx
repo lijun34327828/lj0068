@@ -1,6 +1,7 @@
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { getLevel } from '@/data/levels';
+import { getValidPlacementCells } from '@/utils/ruleEngine';
 import type { Exhibit, GridCell, LightRequirement } from '@/types';
 import PathPreview from '@/components/preview/PathPreview';
 
@@ -48,6 +49,25 @@ export default function GridCanvas() {
   const level = levelId ? getLevel(levelId) : null;
   const containerRef = useRef<HTMLDivElement>(null);
   const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
+
+  const selectedExhibit = useMemo(() => {
+    if (!level || !selectedExhibitId) return null;
+    return level.availableExhibits.find(e => e.id === selectedExhibitId) || null;
+  }, [level, selectedExhibitId]);
+
+  const validPlacementCells = useMemo(() => {
+    if (!level) return new Set<string>();
+    
+    const activeExhibit = dragPreview?.exhibit || selectedExhibit;
+    if (!activeExhibit) return new Set<string>();
+
+    const rotation = dragPreview ? 0 : (placedExhibits.find(p => p.exhibitId === activeExhibit.id)?.rotation ?? 0);
+    const validCells = getValidPlacementCells(level, activeExhibit, placedExhibits, rotation);
+    
+    return new Set(validCells.map(c => `${c.x},${c.y}`));
+  }, [level, dragPreview, selectedExhibit, placedExhibits]);
+
+  const showValidPlacements = validPlacementCells.size > 0;
 
   const getGridFromMouse = useCallback(
     (clientX: number, clientY: number) => {
@@ -157,21 +177,31 @@ export default function GridCanvas() {
         const zoneCfg = ZONE_STYLES[cell.zone];
         const isChecker = (x + y) % 2 === 0;
         const isSelected = cell.occupied && cell.occupiedBy === selectedExhibitId;
+        const isValidPlacement = showValidPlacements && validPlacementCells.has(`${x},${y}`) && !cell.occupied;
 
         let bgBase = isChecker ? 'rgba(26,58,58,0.6)' : 'rgba(20,48,48,0.6)';
+        if (isValidPlacement) {
+          bgBase = 'rgba(139,184,160,0.25)';
+        }
 
         cells.push(
           <div
             key={`${x}-${y}`}
             onClick={() => handleCellClick(cell)}
-            className="absolute border border-[#F5F1E8]/5 transition-all duration-200 group"
+            className={`absolute border transition-all duration-200 group ${
+              isValidPlacement ? 'border-[#8BB8A0]/60' : 'border-[#F5F1E8]/5'
+            }`}
             style={{
               left: x * CELL_SIZE,
               top: y * CELL_SIZE,
               width: CELL_SIZE,
               height: CELL_SIZE,
               background: `${bgBase}`,
-              boxShadow: cell.type !== 'wall' ? `inset 0 0 30px ${lightCfg.bg}` : 'none',
+              boxShadow: cell.type !== 'wall' 
+                ? isValidPlacement
+                  ? `inset 0 0 30px rgba(139,184,160,0.3), 0 0 15px rgba(139,184,160,0.2)`
+                  : `inset 0 0 30px ${lightCfg.bg}`
+                : 'none',
             }}
           >
             {cell.zone !== 'none' && (
@@ -185,6 +215,14 @@ export default function GridCanvas() {
 
             {isSelected && (
               <div className="absolute inset-0 pointer-events-none border-2 border-[#D4A853] animate-[pulse_1.5s_infinite] rounded-sm" />
+            )}
+
+            {isValidPlacement && (
+              <div className="absolute inset-1 pointer-events-none rounded-lg border-2 border-dashed border-[#8BB8A0]/50 animate-[pulse_2s_ease-in-out_infinite]">
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <span className="text-[#8BB8A0] text-xs font-bold opacity-60">✓</span>
+                </div>
+              </div>
             )}
 
             {cell.type === 'entrance' && (

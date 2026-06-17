@@ -1,4 +1,4 @@
-import type { GridCell, PlacedExhibit, LevelConfig, ValidationResult, RuleResult, PathPoint, LightRequirement } from '@/types';
+import type { GridCell, PlacedExhibit, LevelConfig, ValidationResult, RuleResult, PathPoint, LightRequirement, Exhibit } from '@/types';
 
 const LIGHT_COMPATIBILITY: Record<LightRequirement, LightRequirement[]> = {
   bright: ['bright'],
@@ -347,4 +347,205 @@ export function validateAllRules(
     pathEfficiency: efficiency,
     visitedExhibits: visited,
   };
+}
+
+export interface ExhibitPlacementAnalysis {
+  exhibitId: string;
+  exhibitName: string;
+  totalValidPlacements: number;
+  hasValidPlacement: boolean;
+  placementsByRotation: Array<{
+    rotation: number;
+    validPositions: Array<{ x: number; y: number }>;
+    count: number;
+  }>;
+  issues: string[];
+}
+
+export interface LevelSolvabilityReport {
+  levelId: string;
+  levelName: string;
+  exhibits: Record<string, ExhibitPlacementAnalysis>;
+  exhibitsWithNoPlacement: string[];
+  totalExhibits: number;
+  solvableExhibits: number;
+  isFullySolvable: boolean;
+}
+
+export function checkExhibitLightAndZone(
+  exhibit: Exhibit,
+  cells: GridCell[][],
+  gridX: number,
+  gridY: number,
+  width: number,
+  height: number
+): { valid: boolean; issues: string[] } {
+  const issues: string[] = [];
+  const compatibleLevels = LIGHT_COMPATIBILITY[exhibit.lightReq];
+
+  for (let dy = 0; dy < height; dy++) {
+    for (let dx = 0; dx < width; dx++) {
+      const cell = cells[gridY + dy]?.[gridX + dx];
+      if (!cell) {
+        issues.push(`位置 (${gridX + dx},${gridY + dy}) 越界`);
+        continue;
+      }
+      if (cell.type === 'wall' || cell.type === 'entrance' || cell.type === 'exit') {
+        issues.push(`位置 (${gridX + dx},${gridY + dy}) 是 ${cell.type}`);
+      }
+      if (!compatibleLevels.includes(cell.lightLevel)) {
+        issues.push(`位置 (${gridX + dx},${gridY + dy}) 光线 ${cell.lightLevel} 不满足 ${exhibit.lightReq}`);
+      }
+      if (exhibit.zoneRequired && cell.zone !== exhibit.zoneRequired) {
+        issues.push(`位置 (${gridX + dx},${gridY + dy}) 分区 ${cell.zone} 不满足 ${exhibit.zoneRequired}`);
+      }
+    }
+  }
+
+  return { valid: issues.length === 0, issues };
+}
+
+export function analyzeExhibitPlacements(
+  level: LevelConfig,
+  placedExhibits: PlacedExhibit[] = []
+): LevelSolvabilityReport {
+  const occupiedCells = new Set<string>();
+  for (const placement of placedExhibits) {
+    const { width, height } = getExhibitSize(level, placement.exhibitId, placement.rotation);
+    for (let dy = 0; dy < height; dy++) {
+      for (let dx = 0; dx < width; dx++) {
+        occupiedCells.add(`${placement.gridX + dx},${placement.gridY + dy}`);
+      }
+    }
+  }
+
+  const exhibits: Record<string, ExhibitPlacementAnalysis> = {};
+  const exhibitsWithNoPlacement: string[] = [];
+
+  for (const exhibit of level.availableExhibits) {
+    const rotations = [0, 90, 180, 270] as const;
+    const placementsByRotation: ExhibitPlacementAnalysis['placementsByRotation'] = [];
+    let totalValidPlacements = 0;
+    const allIssues: string[] = [];
+
+    for (const rotation of rotations) {
+      const swapped = rotation === 90 || rotation === 270;
+      const width = swapped ? exhibit.height : exhibit.width;
+      const height = swapped ? exhibit.width : exhibit.height;
+
+      const validPositions: Array<{ x: number; y: number }> = [];
+
+      for (let y = 0; y <= level.gridHeight - height; y++) {
+        for (let x = 0; x <= level.gridWidth - width; x++) {
+          let overlaps = false;
+          for (let dy = 0; dy < height; dy++) {
+            for (let dx = 0; dx < width; dx++) {
+              if (occupiedCells.has(`${x + dx},${y + dy}`)) {
+                overlaps = true;
+                break;
+              }
+            }
+            if (overlaps) break;
+          }
+          if (overlaps) continue;
+
+          const { valid, issues } = checkExhibitLightAndZone(
+            exhibit,
+            level.cells,
+            x,
+            y,
+            width,
+            height
+          );
+
+          if (valid) {
+            validPositions.push({ x, y });
+          } else if (validPositions.length === 0 && allIssues.length < 5) {
+            allIssues.push(...issues.slice(0, 2));
+          }
+        }
+      }
+
+      placementsByRotation.push({
+        rotation,
+        validPositions,
+        count: validPositions.length,
+      });
+      totalValidPlacements += validPositions.length;
+    }
+
+    const hasValidPlacement = totalValidPlacements > 0;
+    if (!hasValidPlacement) {
+      exhibitsWithNoPlacement.push(exhibit.id);
+    }
+
+    exhibits[exhibit.id] = {
+      exhibitId: exhibit.id,
+      exhibitName: exhibit.name,
+      totalValidPlacements,
+      hasValidPlacement,
+      placementsByRotation,
+      issues: allIssues.slice(0, 5),
+    };
+  }
+
+  const totalExhibits = level.availableExhibits.length;
+  const solvableExhibits = totalExhibits - exhibitsWithNoPlacement.length;
+
+  return {
+    levelId: level.id,
+    levelName: level.name,
+    exhibits,
+    exhibitsWithNoPlacement,
+    totalExhibits,
+    solvableExhibits,
+    isFullySolvable: exhibitsWithNoPlacement.length === 0,
+  };
+}
+
+export function getValidPlacementCells(
+  level: LevelConfig,
+  exhibit: Exhibit,
+  placedExhibits: PlacedExhibit[],
+  rotation: number = 0
+): Array<{ x: number; y: number }> {
+  const occupiedCells = new Set<string>();
+  for (const placement of placedExhibits) {
+    if (placement.exhibitId === exhibit.id) continue;
+    const { width, height } = getExhibitSize(level, placement.exhibitId, placement.rotation);
+    for (let dy = 0; dy < height; dy++) {
+      for (let dx = 0; dx < width; dx++) {
+        occupiedCells.add(`${placement.gridX + dx},${placement.gridY + dy}`);
+      }
+    }
+  }
+
+  const swapped = rotation === 90 || rotation === 270;
+  const width = swapped ? exhibit.height : exhibit.width;
+  const height = swapped ? exhibit.width : exhibit.height;
+
+  const validPositions: Array<{ x: number; y: number }> = [];
+
+  for (let y = 0; y <= level.gridHeight - height; y++) {
+    for (let x = 0; x <= level.gridWidth - width; x++) {
+      let overlaps = false;
+      for (let dy = 0; dy < height; dy++) {
+        for (let dx = 0; dx < width; dx++) {
+          if (occupiedCells.has(`${x + dx},${y + dy}`)) {
+            overlaps = true;
+            break;
+          }
+        }
+        if (overlaps) break;
+      }
+      if (overlaps) continue;
+
+      const { valid } = checkExhibitLightAndZone(exhibit, level.cells, x, y, width, height);
+      if (valid) {
+        validPositions.push({ x, y });
+      }
+    }
+  }
+
+  return validPositions;
 }
